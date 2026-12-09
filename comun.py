@@ -149,7 +149,7 @@ _TERMINO = re.compile(r"_(20\d\d)([0-2])_")
 
 
 def semestre_de(course_id):
-    """'PROPUESTA_20262_650084_1051' -> '2026-2'; None si no es de un semestre."""
+    """'PROPUESTA_20262_000000_0000' -> '2026-2'; None si no es de un semestre."""
     m = _TERMINO.search(course_id or "")
     return f"{m.group(1)}-{m.group(2)}" if m else None
 

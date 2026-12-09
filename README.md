@@ -19,18 +19,13 @@ personal, que en macOS queda dentro de Google Drive si está instalado.
 
 ## Instalación
 
-El repositorio se llama AMANECER y es privado, así que primero se acepta la invitación que llega
-por correo de GitHub. Después se descarga con este comando, que pide iniciar sesión en GitHub la
-primera vez, o con el botón «Code» y «Download ZIP» de la página del repositorio.
+El repositorio se llama AMANECER y es público. Se descarga con este comando o con el botón «Code»
+y «Download ZIP» de su página en GitHub.
 
 ```bash
 git clone https://github.com/jeffangeloss/AMANECER.git
 cd AMANECER
 ```
-
-En Windows, Git abre una ventana para iniciar sesión en GitHub. En macOS, GitHub no acepta la
-contraseña de la cuenta en la Terminal, así que antes se corre `gh auth login` (de GitHub CLI) o se
-usa el ZIP.
 
 En Windows, desde PowerShell, se corre este comando.
 
@@ -110,8 +105,8 @@ semestre que indica Blackboard, por ejemplo `[2026-2] NOCHE NÁUFRAGA`. Cada cur
 [E.P.L.A.] Banco Integral CIS,CII & DEMÁS/
   [2026-2] NOCHE NÁUFRAGA/
     [2026-2] DEVOPS/
-      [Archivos - 1051] NOMBRE DEL PROFESOR/      (misma estructura de Blackboard)
-      [Grabaciones - 1051] NOMBRE DEL PROFESOR/   S1.Clase 1 - 27.08.26.mp4 ...
+      [Archivos - 0000] NOMBRE DEL PROFESOR/      (misma estructura de Blackboard)
+      [Grabaciones - 0000] NOMBRE DEL PROFESOR/   S1.Clase 1 - 27.08.26.mp4 ...
 ```
 
 La sección y el profesor separan las carpetas, de modo que dos personas en secciones distintas no
