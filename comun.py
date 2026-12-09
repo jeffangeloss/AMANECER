@@ -18,7 +18,7 @@ def cargar_perfil(requiere_env=True):
 
     El perfil sale de `--perfil NOMBRE` en la linea de comandos (se saca de
     sys.argv para que el argparse de cada script no lo vea) o de la variable
-    BB_PERFIL. Sin perfil = la cuenta por defecto (la del dueno).
+    BB_PERFIL. Sin perfil = la cuenta por defecto (.env).
 
     Cada cuenta tiene lo suyo:  .env-NOMBRE  .perfil-chrome-NOMBRE
     salida-NOMBRE/  ...pero el MATERIAL de curso va a la carpeta compartida
@@ -70,6 +70,10 @@ def sanear(nombre):
     return n[:120] or "sin_nombre"
 
 
+# nombres de "Mi unidad" en Google Drive para escritorio, segun el idioma
+UNIDADES_DRIVE = ("My Drive", "Mi unidad")
+
+
 def base_drive():
     """Destino por defecto segun la maquina.
 
@@ -81,11 +85,18 @@ def base_drive():
         return Path(os.path.expanduser(env))
 
     if WINDOWS:
-        # el disco con mas espacio libre, sin contar el del sistema
+        # el disco fijo con mas espacio libre, sin contar el del sistema. La
+        # unidad virtual de Google Drive tambien se ve como disco: se salta,
+        # igual que los USB y las unidades de red.
+        import ctypes
         cands = []
         for letra in "DEFGHIJKLMNOPQRSTUVWXYZ":
             p = Path(f"{letra}:\\")
             try:
+                if ctypes.windll.kernel32.GetDriveTypeW(str(p)) != 3:  # DRIVE_FIXED
+                    continue
+                if any((p / u).exists() for u in UNIDADES_DRIVE):
+                    continue
                 if p.exists():
                     cands.append((os.statvfs(p).f_bavail if hasattr(os, "statvfs")
                                   else __import__("shutil").disk_usage(p).free, p))
@@ -95,8 +106,8 @@ def base_drive():
             return max(cands)[1] / "Blackboard ULIMA"
         return Path.home() / "Blackboard ULIMA"
 
-    pat = os.path.expanduser("~/Library/CloudStorage/GoogleDrive-*/Mi unidad")
-    hallados = sorted(glob.glob(pat))
+    hallados = [g for u in UNIDADES_DRIVE for g in sorted(glob.glob(
+        os.path.expanduser(f"~/Library/CloudStorage/GoogleDrive-*/{u}")))]
     if not hallados:  # sin Google Drive para escritorio: carpeta en el inicio
         return Path.home() / "Blackboard ULIMA"
     return Path(hallados[0]) / "Blackboard ULIMA"
@@ -143,6 +154,11 @@ def semestre_de(course_id):
     return f"{m.group(1)}-{m.group(2)}" if m else None
 
 
+def banco_desactivado():
+    """BB_BANCO=no en el .env: nada va al Banco, todo a la carpeta personal."""
+    return os.getenv("BB_BANCO", "").strip().lower() in ("no", "0", "false")
+
+
 def raiz_banco():
     """Carpeta del Banco en el Drive de esta maquina, o None.
 
@@ -152,10 +168,12 @@ def raiz_banco():
     que tener un acceso directo en 'Mi unidad'.
     """
     env = os.getenv("BB_BANCO", "").strip()
+    if banco_desactivado():
+        return None  # BB_BANCO=no: todo a la carpeta personal
     if env:
         p = Path(os.path.expanduser(env))
         return p if p.is_dir() else None
-    unidades = ("My Drive", "Mi unidad")
+    unidades = UNIDADES_DRIVE
     if WINDOWS:
         cands = [Path(f"{l}:\\") / u / BANCO for l in "DEFGHIJKLMNOPQRSTUVWXYZ" for u in unidades]
     else:
@@ -272,6 +290,17 @@ def _carpeta_banco(curso, etiqueta):
         c = banco.get("cursos", {}).get(curso) or {}
         prof = (info.get("profesor") or c.get("profesor") or "").strip()
         curso_dir = sem_dir / sanear(f"[{info['semestre']}] {nombre_completo(curso)}")
+        # Un curso con dos profesores devuelve uno u otro segun la corrida, y
+        # cada cambio partia el material en dos carpetas y lo volvia a bajar
+        # entero. Si la seccion ya tiene UNA carpeta de esta etiqueta, manda esa.
+        prefijo = sanear(f"[{etiqueta} - {_seccion(curso)}]")
+        try:
+            hechas = [d for d in curso_dir.iterdir()
+                      if d.is_dir() and unicodedata.normalize("NFC", d.name).startswith(prefijo)]
+        except OSError:
+            hechas = []
+        if len(hechas) == 1:
+            return hechas[0]
         return curso_dir / sanear(f"[{etiqueta} - {_seccion(curso)}] {prof}")
     return _carpeta_banco_json(curso, etiqueta)
 
@@ -285,7 +314,9 @@ def _carpeta_banco_json(curso, etiqueta):
     Devuelve None si no hay banco.json o el curso no esta mapeado.
     """
     banco = cargar_banco()
-    if not banco:
+    # banco.json mapea los cursos del dueno; otra cuenta no lo usa, y su
+    # BB_DESTINO puede no colgar de la raiz de Drive
+    if not banco or os.getenv("BB_PERFIL", "") or banco_desactivado():
         return None
     c = banco.get("cursos", {}).get(curso)
     if not c:

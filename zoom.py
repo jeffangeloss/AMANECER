@@ -12,6 +12,11 @@ frame, no en la pagina de Blackboard.
 import os, re, sys, csv, json, time, argparse, subprocess, requests
 from datetime import date, timedelta
 from pathlib import Path
+import importlib.util, shutil
+# yt-dlp como modulo del mismo Python (en un .venv el ejecutable no esta en el
+# PATH si no se activo el entorno); si no, el ejecutable del sistema
+YTDLP = ([sys.executable, "-m", "yt_dlp"] if importlib.util.find_spec("yt_dlp")
+         else [shutil.which("yt-dlp") or "yt-dlp"])
 from comun import (sanear, destino_base, carpeta_grabaciones, cargar_perfil, rutas_perfil,
                    registrar_cursos)
 
@@ -435,7 +440,7 @@ def bajar(filas, destino, local, maximo):
         # hilo lector de subprocess muere con UnicodeDecodeError, dejando la
         # descarga como "exitosa" sin que exista el archivo.
         try:
-            r = subprocess.run(["yt-dlp", "-o", str(salida), f["mp4"]],
+            r = subprocess.run([*YTDLP, "-o", str(salida), f["mp4"]],
                                capture_output=True, text=True,
                                encoding="utf-8", errors="replace")
         except FileNotFoundError:  # sin yt-dlp instalado: directo a la API

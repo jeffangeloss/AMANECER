@@ -34,9 +34,8 @@ def cookie_de(ctx):
     return "; ".join(partes)
 
 
-def sirve(cookie):
-    """La prueba real no es que exista la cookie, sino que /users/me
-    conteste JSON y no el HTML del login. Devuelve el uid o None."""
+def yo(cookie):
+    """/users/me con esa cookie, o None si contesta el HTML del login."""
     s = requests.Session()
     s.headers.update({"Cookie": cookie, "Accept": "application/json"})
     x = re.search(r"xsrf:([0-9a-f-]+)", cookie)
@@ -46,9 +45,32 @@ def sirve(cookie):
         r = s.get(HOST + "/learn/api/public/v1/users/me", timeout=30)
         if r.status_code != 200:
             return None
-        return r.json().get("id")
+        return r.json()
     except Exception:
         return None
+
+
+def sirve(cookie):
+    """La prueba real no es que exista la cookie, sino que /users/me
+    conteste JSON y no el HTML del login. Devuelve el uid o None."""
+    return (yo(cookie) or {}).get("id")
+
+
+def es_la_cuenta(me, esperado):
+    """Con varias cuentas en la misma PC, el SSO puede entrar con la que
+    no era. BB_USUARIO (el codigo de alumno) en el .env lo comprueba antes
+    de guardar la cookie. `me` es la respuesta de /users/me.
+    Devuelve (coincide, usuario_real)."""
+    if not esperado:
+        return True, ""
+    me = me or {}
+    usuario = (me.get("userName") or "").strip()
+    correo = str((me.get("contact") or {}).get("email") or "")
+    # el usuario de Blackboard puede ser el codigo o el del correo: vale cualquiera
+    vale = {usuario.lower(), usuario.split("@")[0].lower(), correo.lower(),
+            correo.split("@")[0].lower(), str(me.get("studentId") or "").lower(),
+            str(me.get("externalId") or "").lower()}
+    return esperado.strip().lower() in vale - {""}, usuario
 
 
 def guardar_estado(ctx):
@@ -68,9 +90,11 @@ def restaurar_estado(ctx):
         pass  # estado corrupto: se sigue, el login manual lo rehace
 
 
-def obtener(headless, espera):
-    """Abre el perfil, espera a tener una cookie que funcione."""
+def obtener(headless, espera, esperado=""):
+    """Abre el perfil y espera una cookie que funcione y sea de la cuenta
+    esperada. Devuelve (cookie, uid, usuario_de_otra_cuenta)."""
     cookie = uid = None
+    otra = ""
     with sync_playwright() as p:
         ctx = p.chromium.launch_persistent_context(
             str(PERFIL), channel="chrome", headless=headless,
@@ -83,14 +107,34 @@ def obtener(headless, espera):
             while time.time() < limite:
                 cookie = cookie_de(ctx)
                 if cookie:
-                    uid = sirve(cookie)
+                    me = yo(cookie)
+                    uid = (me or {}).get("id")
                     if uid:
-                        guardar_estado(ctx)
-                        break
+                        vale, real = es_la_cuenta(me, esperado)
+                        if vale:
+                            otra = ""
+                            guardar_estado(ctx)
+                            break
+                        # sesion de otra cuenta: no se guarda nada de ella
+                        uid = None
+                        nuevo = real or "otra cuenta"
+                        if headless:
+                            otra = nuevo
+                            print(f"La sesion guardada era de {otra}, no de {esperado}. "
+                                  f"Se descarta y hay que iniciar sesion con {esperado}.")
+                            break
+                        if nuevo != otra:
+                            otra = nuevo
+                            print(f"Entraste como {otra}, pero este perfil es de {esperado}. "
+                                  f"Cierra sesion en la ventana y entra con {esperado}.")
                 pg.wait_for_timeout(2000)
+            if otra:
+                ctx.clear_cookies()
+                if ESTADO.exists():
+                    ESTADO.write_text("[]", encoding="utf-8")  # era de la otra cuenta
         finally:
             ctx.close()
-    return (cookie, uid) if uid else (None, None)
+    return (cookie, uid, "") if uid else (None, None, otra)
 
 
 def guardar(cookie):
@@ -124,12 +168,16 @@ if a.login:
     print("Se abre Chrome. Inicia sesion en Blackboard (usuario, clave y MFA).")
     print("Cuando el curso cargue, esta ventana se cierra sola.\n")
 
-cookie, uid = obtener(headless=not a.login, espera=espera)
+esperado = os.getenv("BB_USUARIO", "").strip()
+cookie, uid, otra = obtener(headless=not a.login, espera=espera, esperado=esperado)
 
 if not cookie:
+    if otra:
+        raise SystemExit(f"La sesion era de {otra}, no de {esperado} (BB_USUARIO en {ENV}). "
+                         f"No se guardo nada. Vuelve a correr con --login y entra con {esperado}.")
     if a.login:
-        raise SystemExit("No se completo el login a tiempo. Reintenta: python3 sesion.py --login")
-    raise SystemExit("La sesion SSO ya no sirve. Corre: python3 sesion.py --login")
+        raise SystemExit("No se completo el login a tiempo. Vuelve a correr bb-todo con --login.")
+    raise SystemExit("No hay sesion guardada o ya vencio (es normal la primera vez).")
 
 guardar(cookie)
 exp = re.search(r"expires:([0-9]+)", cookie)

@@ -30,6 +30,8 @@ ap.add_argument("--sin-materiales", action="store_true", help="no bajar document
 ap.add_argument("--sin-grabaciones", action="store_true", help="no bajar grabaciones de Zoom")
 ap.add_argument("--max-mb", type=float, default=None, help="omitir documentos mas grandes")
 ap.add_argument("--login", action="store_true", help="forzar la ventana de login")
+ap.add_argument("--entregas", action="store_true",
+                help="bajar tambien tus entregas y capturar las revisiones de examenes")
 a = ap.parse_args()
 
 LOGS = AQUI / "logs"
@@ -82,9 +84,12 @@ problemas = []
 # 1) sesion: renovacion silenciosa y, si el SSO vencio, login a mano
 paso("1/4 Sesion de Blackboard")
 cod = 1
+txt = ""
 if not a.login:
-    cod, _ = correr("sesion.py")
+    cod, txt = correr("sesion.py")
 if cod != 0:
+    if "era de" not in txt:  # otra cuenta: sesion.py ya explico que pasa
+        decir("  (es normal la primera vez o cuando vence la sesion)")
     decir("  Se abre Chrome: inicia sesion con tu usuario, clave y MFA.")
     cod, _ = correr("sesion.py", "--login")
     if cod != 0:
@@ -128,6 +133,18 @@ if not a.sin_grabaciones:
                          *comunes, *destino)
         if cod != 0 or "FALLA" in txt:
             problemas.append("descarga de grabaciones (hay fallas, vuelve a correr)")
+
+# 3b) entregas propias y revisiones de examenes, solo si se piden: van a la
+# carpeta personal, nunca al Banco
+if a.entregas:
+    paso("Entregas y revisiones de evaluaciones")
+    dest_e = ["--destino", a.destino] if a.destino else (["--destino", "descargas"] if a.local else [])
+    cod, txt = correr("entregas.py", *comunes, *dest_e)
+    m = re.search(r"(\d+) fallas", txt)
+    if cod == 3:  # el destino era el Banco: reintentar no lo arregla
+        problemas.append("entregas (el destino es el Banco: usa otra carpeta en --destino o en BB_DESTINO)")
+    elif cod != 0 or (m and int(m.group(1)) > 0):
+        problemas.append("entregas (hay fallas, vuelve a correr con --entregas)")
 
 # 4) resumen: que hay en disco frente al catalogo
 paso("4/4 Estado")

@@ -9,11 +9,17 @@ salida*/
 descargas/
 logs/
 entregas/
+transcripciones/
+*.wav
+*.mp4
+*.mhtml
 banco.json
 *.csv
 *.json
 
 # Basura local
+.venv/
+.DS_Store
 __pycache__/
 *.pyc
 *.antes-*
@@ -25,3 +31,7 @@ ver*.py
 chk.py
 emb.py
 !nombres_cursos.json
+
+# Herramientas del mantenedor (dependen de su banco.json)
+mover_al_banco.py
+reorganizar_banco.py
