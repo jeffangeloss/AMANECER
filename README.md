@@ -19,13 +19,13 @@ personal, que en macOS queda dentro de Google Drive si está instalado.
 
 ## Instalación
 
-El repositorio se llama AMENECER y es privado, así que primero se acepta la invitación que llega
+El repositorio se llama AMANECER y es privado, así que primero se acepta la invitación que llega
 por correo de GitHub. Después se descarga con este comando, que pide iniciar sesión en GitHub la
 primera vez, o con el botón «Code» y «Download ZIP» de la página del repositorio.
 
 ```bash
-git clone https://github.com/jeffangeloss/AMENECER.git
-cd AMENECER
+git clone https://github.com/jeffangeloss/AMANECER.git
+cd AMANECER
 ```
 
 En Windows, Git abre una ventana para iniciar sesión en GitHub. En macOS, GitHub no acepta la
